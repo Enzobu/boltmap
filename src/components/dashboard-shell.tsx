@@ -38,6 +38,7 @@ import { ThemeSwitch } from "@/components/theme-switch";
 import { DocumentationSpace } from "@/components/documentation-space";
 import { filterEntries, filterEntriesByArchiveState } from "@/lib/entries";
 import { downloadEntriesPdf } from "@/lib/pdf-export";
+import { readLastProjectId, resolveActiveProjectId, saveLastProjectId } from "@/lib/project-selection";
 
 type Project = {
   id: string;
@@ -160,12 +161,8 @@ export function DashboardShell({ userEmail }: { userEmail: string }) {
     try {
       const data = await requestJson<{ projects: Project[] }>("/api/projects");
       setProjects(data.projects);
-      setActiveProjectId((current) => {
-        if (current && data.projects.some((project) => project.id === current)) {
-          return current;
-        }
-        return data.projects[0]?.id ?? "";
-      });
+      const storedId = readLastProjectId(userEmail);
+      setActiveProjectId((current) => resolveActiveProjectId(data.projects, current, storedId));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Chargement impossible.");
     } finally {
@@ -197,6 +194,12 @@ export function DashboardShell({ userEmail }: { userEmail: string }) {
   useEffect(() => {
     void loadProjects();
   }, []);
+
+  useEffect(() => {
+    if (!loadingProjects && activeProjectId && projects.some((project) => project.id === activeProjectId)) {
+      saveLastProjectId(userEmail, activeProjectId);
+    }
+  }, [activeProjectId, loadingProjects, projects, userEmail]);
 
   useEffect(() => {
     setQuery("");
@@ -789,6 +792,9 @@ export function DashboardShell({ userEmail }: { userEmail: string }) {
             );
             setProjects(remaining);
             setActiveProjectId(remaining[0]?.id ?? "");
+            if (remaining.length === 0) {
+              saveLastProjectId(userEmail, "");
+            }
             setModal(null);
           }}
         />
